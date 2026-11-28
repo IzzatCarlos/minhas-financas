@@ -10,7 +10,7 @@
  */
 
 const ABAS = {
-  lancamentos: { nome: 'Lançamentos', cols: ['id', 'desc', 'valor', 'pessoa', 'tipo', 'parcelas', 'inicio', 'fim', 'cat', 'cartao', 'criado'] },
+  lancamentos: { nome: 'Lançamentos', cols: ['id', 'desc', 'valor', 'pessoa', 'tipo', 'parcelas', 'inicio', 'fim', 'cat', 'cartao', 'criado', 'data'] },
   receitas:    { nome: 'Renda',       cols: ['id', 'desc', 'valor', 'inicio', 'fim'] },
 };
 const ABA_CONFIG = 'Config';
@@ -60,6 +60,7 @@ function doPost(e) {
       case 'ping': return json_({ ok: true });
       case 'all':  return json_({ ok: true, lancamentos: ler_('lancamentos'), receitas: ler_('receitas'), meta: lerMeta_() });
       case 'put':  gravar_(req.col, req.id, req.data); return json_({ ok: true });
+      case 'putMany': return json_({ ok: true, n: gravarVarios_(req.col, req.items || []) });
       case 'del':  apagar_(req.col, req.id); return json_({ ok: true });
       case 'meta': gravarMeta_(req.data); return json_({ ok: true });
       default:     return json_({ ok: false, error: 'acao_desconhecida' });
@@ -125,6 +126,24 @@ function gravar_(col, id, data) {
   const r = linha_(sh, id);
   if (r > 0) sh.getRange(r, 1, 1, cols.length).setValues([row]);
   else sh.getRange(sh.getLastRow() + 1, 1, 1, cols.length).setNumberFormat('@').setValues([row]);
+}
+
+// grava vários de uma vez (importação de extrato): atualiza os que já existem e
+// acrescenta os novos num único bloco, que é bem mais rápido
+function gravarVarios_(col, items) {
+  const sh = aba_(col), cols = ABAS[col].cols;
+  const n = sh.getLastRow() - 1;
+  const ids = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(r => r[0]) : [];
+  const novos = [];
+  items.forEach(it => {
+    if (!it || !it.id) return;
+    const row = cols.map(c => (c === 'id' ? it.id : (it.data[c] === undefined || it.data[c] === null ? '' : String(it.data[c]))));
+    const i = ids.indexOf(it.id);
+    if (i >= 0) sh.getRange(i + 2, 1, 1, cols.length).setValues([row]);
+    else novos.push(row);
+  });
+  if (novos.length) sh.getRange(sh.getLastRow() + 1, 1, novos.length, cols.length).setNumberFormat('@').setValues(novos);
+  return items.length;
 }
 
 function apagar_(col, id) {
