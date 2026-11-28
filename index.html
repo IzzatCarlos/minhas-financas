@@ -328,7 +328,7 @@ dialog::backdrop{background:#101522bb}
     <section class="dash">
       <div class="box"><div class="bh"><div><h3 id="chT">Evolução dos gastos</h3><p>Sua parte e compras de outras pessoas</p></div><div class="seg2" id="chSeg"><button data-c="past" class="on">Últimos 6 meses</button><button data-c="next">Próximos 6</button></div></div>
         <div class="ckey"><span><i style="background:#cad2f8"></i>Sua parte</span><span><i style="background:#f6aa92"></i>Outras pessoas</span></div><div class="cbody" id="chart"></div></div>
-      <div class="box"><div class="bh"><div><h3>A receber</h3><p>Quem usou seus cartões neste mês</p></div><a class="lk" href="#pessoas">Ver todos <svg class="i" style="width:13px;height:13px"><use href="#i-right"/></svg></a></div><div id="recv"></div><a class="charge" href="#pessoas">Ver cartões e conferir faturas</a></div>
+      <div class="box"><div class="bh"><div><h3>A receber</h3><p id="recvSub">Quem usou seus cartões neste mês</p></div><a class="lk" href="#pessoas">Ver todos <svg class="i" style="width:13px;height:13px"><use href="#i-right"/></svg></a></div><div id="recv"></div><a class="charge" href="#pessoas">Ver cartões e conferir faturas</a></div>
       <div class="box"><div class="bh"><div><h3>Lançamentos recentes</h3><p>Seus gastos do dia a dia</p></div><a class="lk" href="#extrato">Abrir extrato <svg class="i" style="width:13px;height:13px"><use href="#i-right"/></svg></a></div><div id="recent"></div></div>
       <div class="box"><div class="bh"><div><h3>Gastos por categoria</h3><p class="scopeTxt">Só os seus gastos</p></div><div class="seg2 scopeSeg"><button data-s="eu" class="on">Só meus</button><button data-s="all">Geral</button></div></div><div id="donut"></div></div>
     </section>
@@ -380,7 +380,7 @@ dialog::backdrop{background:#101522bb}
     </section>
     <form class="box" id="cardForm" hidden style="padding:16px 20px;margin-bottom:18px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px"><input id="cardN" placeholder="Nome do cartão (ex.: Nubank)" required aria-label="Nome do cartão"><button class="btn pri">Adicionar</button><button type="button" class="btn" id="cardCancel">Cancelar</button></form>
     <div class="cards" id="cards"></div>
-    <section class="box" style="margin-top:18px;overflow:hidden"><div class="bh"><div><h3>Controle de pagamentos</h3><p>Marque quando alguém devolver o valor do mês</p></div></div><div id="pays"></div></section>
+    <section class="box" style="margin-top:18px;overflow:hidden"><div class="bh"><div><h3>Controle de pagamentos</h3><p id="paysSub">Marque quando alguém devolver o valor do mês</p></div></div><div id="pays"></div></section>
   </div>
 
   <div id="v-categorias" class="agrid" hidden>
@@ -472,6 +472,11 @@ const pidx=p=>isEu({pessoa:p})?0:1+([...p].reduce((a,c)=>a+c.charCodeAt(0),0)%5)
 const ini=p=>esc(pname(p).slice(0,2).toUpperCase());
 const av=p=>`<span class="person pa${pidx(p)}">${ini(p)}</span>`;
 const acerto=n=>!!((META.acertos||{})[cur]||{})[n];
+const VENC=3,AVISO_DIA=28,COB_DESDE='2026-11'; // quem me deve paga todo dia 03 do mês seguinte; aviso a partir do dia 28
+const vencDe=k=>{const n=mk(mi(k)+1);return {k:n,iso:`${n}-${pad(VENC)}`,txt:`${pad(VENC)}/${n.slice(5,7)}`}};
+const pagoEm=(k,n)=>!!((META.acertos||{})[k]||{})[n];
+function cobranca(){const d=now.getDate();if(d>=AVISO_DIA)return {b:todayK,st:'perto'};if(d<=VENC)return {b:mk(mi(todayK)-1),st:d===VENC?'hoje':'perto'};return {b:mk(mi(todayK)-1),st:'atrasado'}}
+function vencStatus(k,n){if(pagoEm(k,n))return 'pago';const v=vencDe(k);if(todayISO>v.iso)return k<COB_DESDE?'futuro':'atrasado';const dias=Math.round((new Date(v.iso+'T12:00')-new Date(todayISO+'T12:00'))/864e5);return dias===0?'hoje':dias<=VENC+3?'perto':'futuro'}
 const byPerson=items=>{const o={};items.forEach(l=>(o[l.pessoa]??=[]).push(l));return o};
 
 function render(){
@@ -509,8 +514,8 @@ function renderHome(items,eu,tE,tT,tot,ren,sob,bp,pn,pago,pend){
   $('s2').textContent=brl(tT);$('s2n').textContent=tot?`${pct(tT/tot)} do total`:'';
   $('s3').textContent=brl(pago);const pagos=pn.filter(acerto);$('s3n').textContent=pagos.length?`${pagos.join(' e ')} ${pagos.length>1?'pagaram':'pagou'}`:'Ninguém pagou ainda';
   $('s4').textContent=brl(pend);const pendN=pn.filter(n=>!acerto(n)).length;$('s4n').textContent=pendN?`De ${pendN} ${pendN>1?'pessoas':'pessoa'}`:'Tudo recebido';
-  drawChart();
-  $('recv').innerHTML=pn.length?pn.slice(0,5).map(n=>{const ok=acerto(n);return `<div class="rrow">${av(n)}<div><b>${esc(n)}</b><small>${ok?'Pago':'Pagamento pendente'} · ${bp[n].length} ${bp[n].length>1?'itens':'item'}</small></div><strong>${esc(brl(sum(bp[n])))}</strong><button class="chk${ok?' on':''}" data-ac="${esc(n)}" title="${ok?'Desmarcar pagamento':'Marcar como pago'}" aria-label="Marcar ${esc(n)} como pago">${ic('check',15)}</button></div>`}).join(''):'<div class="empty">Ninguém usou seus cartões neste mês.</div>';
+  drawChart();$('recvSub').textContent=`Pagamento até o dia ${vencDe(cur).txt}`;
+  $('recv').innerHTML=pn.length?pn.slice(0,5).map(n=>{const ok=acerto(n);return `<div class="rrow">${av(n)}<div><b>${esc(n)}</b><small>${ok?'Pago':{atrasado:'Atrasado · venceu '+vencDe(cur).txt,hoje:'Vence hoje',perto:'Vence '+vencDe(cur).txt,futuro:'Vence '+vencDe(cur).txt}[vencStatus(cur,n)]} · ${bp[n].length} ${bp[n].length>1?'itens':'item'}</small></div><strong>${esc(brl(sum(bp[n])))}</strong><button class="chk${ok?' on':''}" data-ac="${esc(n)}" title="${ok?'Desmarcar pagamento':'Marcar como pago'}" aria-label="Marcar ${esc(n)} como pago">${ic('check',15)}</button></div>`}).join(''):'<div class="empty">Ninguém usou seus cartões neste mês.</div>';
   const rec=items.filter(dayItem).sort((a,b)=>b.data.localeCompare(a.data)||(b.criado||0)-(a.criado||0)).slice(0,5);
   $('recent').innerHTML=rec.length?rec.map(l=>entHTML(l,false)).join(''):'<div class="empty">Nenhum gasto do dia a dia neste mês ainda.<br>Use “Lançamentos” para registrar rapidinho.</div>';
   const sc=scope==='eu'?eu:items;renderDonut(sc,sum(sc))}
@@ -583,13 +588,17 @@ function renderAvisos(items,eu,tE,ren,sob,bp,pn){const A=[];const add=(lvl,icon,
   if(cur===todayK){const d=disp(sob),hoje=sum(items.filter(l=>dayItem(l)&&isEu(l)&&l.data===todayISO));if(sob>0&&hoje>d.v)add('orange','alert',`Hoje você gastou ${brl(hoje)}`,`Acima do disponível por dia (${brl(d.v)}).`,['#extrato','Ver hoje'])}
   const by=Object.fromEntries(catData(eu)),lim=META.limites||{};Object.entries(lim).forEach(([c,l])=>{const v=by[c]||0;if(!l)return;if(v>=l)add('red','alert',`${c} passou do limite`,`${brl(v)} de ${brl(l)} (${brl(v-l)} acima).`,['#categorias','Ver limites']);else if(v>=.8*l)add('orange','info',`${c} já está em ${Math.round(v/l*100)}% do limite`,`Restam ${brl(l-v)} de ${brl(l)}.`,['#categorias','Ver limites'])});
   const prevMs=[1,2,3].map(i=>inMonth(mk(mi(cur)-i)).filter(isEu)).filter(a=>a.some(dayItem));const prevs=prevMs.map(a=>Object.fromEntries(catData(a)));Object.entries(by).forEach(([c,v])=>{if(lim[c])return;const vals=prevs.map(p=>p[c]||0).filter(x=>x>0);if(vals.length<2)return;const avg=vals.reduce((a,b)=>a+b,0)/vals.length;if(v>avg*1.3&&v-avg>100)add('orange','info',`${c} está ${Math.round((v/avg-1)*100)}% acima da sua média`,`${brl(v)} este mês; média dos últimos meses: ${brl(avg)}.`,['#categorias','Ver análise'])});
-  if(cur===todayK&&now.getDate()>=10){const pend=pn.filter(n=>!acerto(n));if(pend.length)add('orange','info',`${pend.length} ${pend.length>1?'pessoas ainda não pagaram':'pessoa ainda não pagou'}`,`${pend.join(', ')} · ${brl(sum(pend.flatMap(n=>bp[n])))} a receber.`,['#pessoas','Cobrar'])}
+  {const cb=cobranca(),B=cb.b;if((cur===todayK||cur===B)&&B>=COB_DESDE){const it=inMonth(B).filter(l=>!isEu(l)),g=byPerson(it),pend=Object.keys(g).filter(n=>!pagoEm(B,n)),v=vencDe(B),tot=sum(pend.flatMap(n=>g[n]));
+    const showPerto=cb.st!=='atrasado'&&(now.getDate()>=AVISO_DIA||now.getDate()<=VENC);
+    if(pend.length&&cb.st==='atrasado')add('red','alert',`Cobrança atrasada: ${pend.length} ${pend.length>1?'pessoas não pagaram':'pessoa não pagou'}`,`Venceu em ${v.txt} (gastos de ${MESL[mi(B)%12].toLowerCase()}): ${pend.join(', ')} · ${brl(tot)}.`,['#pessoas','Ver e marcar',B]);
+    else if(pend.length&&showPerto)add('orange','alert',cb.st==='hoje'?`Hoje é dia de cobrança (${v.txt})`:`Cobrança no dia ${v.txt}`,`${pend.join(', ')} devem ${brl(tot)} referentes a ${MESL[mi(B)%12].toLowerCase()}.`,['#pessoas','Ver e marcar',B]);}}
   const fat=(META.faturas||{})[cur]||{};Object.entries(fat).forEach(([c,fv])=>{if(fv===''||fv==null)return;const its=items.filter(l=>l.cartao===c),t=sum(its),d=fv-t;if(its.length&&Math.abs(d)>=0.5)add('orange','card',`Fatura do ${c} não confere`,`${d>0?'Faltam lançar':'Lançado a mais'} ${brl(Math.abs(d))}.`,['#pessoas','Conferir'])});
   const c=mi(cur),libera=sum(L.filter(l=>l.tipo==='parcelado'&&isEu(l)&&mi(l.inicio)+l.parcelas-1===c));if(libera)add('green','check',`${brl(libera)} em parcelas terminam este mês`,'No mês que vem, esse valor deixa de ser cobrado.',['#contas','Ver parcelas']);
   if(!A.length)add('green','check','Tudo em ordem por aqui','Nenhum gasto fora do normal neste mês.');
   const ord={red:0,orange:1,blue:2,green:3};A.sort((a,b)=>ord[a.lvl]-ord[b.lvl]);
-  $('avisos').innerHTML=A.map(a=>`<div class="av ${a.lvl}"><i>${ic(a.icon,17)}</i><div><b>${esc(a.t)}</b><small>${esc(a.s)}</small></div>${a.link?`<a href="${a.link[0]}">${esc(a.link[1])} ›</a>`:''}</div>`).join('');
+  $('avisos').innerHTML=A.map(a=>`<div class="av ${a.lvl}"><i>${ic(a.icon,17)}</i><div><b>${esc(a.t)}</b><small>${esc(a.s)}</small></div>${a.link?`<a href="${a.link[0]}"${a.link[2]?` data-gom="${a.link[2]}"`:''}>${esc(a.link[1])} ›</a>`:''}</div>`).join('');
   const n=A.filter(a=>a.lvl==='red'||a.lvl==='orange').length;$('bellN').hidden=!n;$('bellN').textContent=n;$('avSub').textContent=n?`${n} ${n>1?'pontos merecem':'ponto merece'} atenção em ${MESL[mi(cur)%12].toLowerCase()}`:`Nada preocupante em ${MESL[mi(cur)%12].toLowerCase()}`}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-gom]');if(a){cur=a.dataset.gom;if(location.hash==='#pessoas')render()}});
 $('bell').onclick=()=>{if(location.hash!=='#visao'&&location.hash!==''){location.hash='visao';setTimeout(()=>$('avBox').scrollIntoView({behavior:'smooth'}),50)}else $('avBox').scrollIntoView({behavior:'smooth'})};
 const owner=p=>`<span class="owner">${av(p)}${esc(pname(p))}</span>`;
 let ctPes='todos';
@@ -630,7 +639,8 @@ function renderPessoas(items,tT,tot,bp,pn,pago,pend){
       <div class="psplit">${pp.length?pp.map(p=>`<div><span>${av(p)}${esc(pname(p))}</span><b>${esc(brl(sum(bpc[p])))}</b></div>`).join(''):'<div><span style="color:#999">Nada lançado neste cartão</span></div>'}</div>
       <div class="icheck"><span>Valor na fatura</span><input type="number" step="0.01" min="0" data-fat="${esc(c)}" value="${fv??''}" placeholder="0,00" aria-label="Valor da fatura ${esc(c)}">${st}</div></section>`}).join('')+
     (semC.length?`<section class="box cc"><div class="ctop"><div class="brand" style="background:#9aa0aa">?</div><div><h3>Sem cartão definido</h3><small>Edite o lançamento para escolher o cartão</small></div></div><div class="ctot"><span>LANÇADO</span><b>${esc(brl(sum(semC)))}</b></div><div class="psplit">${Object.entries(byPerson(semC)).map(([p,a])=>`<div><span>${av(p)}${esc(pname(p))}</span><b>${esc(brl(sum(a)))}</b></div>`).join('')}</div></section>`:'');
-  $('pays').innerHTML=pn.length?pn.map(p=>{const ok=acerto(p),it=bp[p];return `<div class="pay">${av(p)}<div><b>${esc(p)}</b><small>${esc(it.slice(0,3).map(l=>l.desc+(l.tipo==='parcelado'?' '+parcTxt(l):'')).join(', '))}${it.length>3?` e mais ${it.length-3}`:''}</small></div><strong>${esc(brl(sum(it)))}</strong><span class="status${ok?' ok':''}">${ok?'Pago':'Pendente'}</span><button class="${ok?'on':''}" data-ac="${esc(p)}">${ic('check',15)}${ok?'Pago':'Marcar como pago'}</button></div>`}).join(''):'<div class="empty">Ninguém usou seus cartões neste mês.</div>'}
+  $('paysSub').textContent=`Gastos de ${MESL[mi(cur)%12].toLowerCase()} · todos pagam até o dia ${vencDe(cur).txt}. O aviso aparece a partir do dia ${AVISO_DIA}.`;
+  $('pays').innerHTML=pn.length?pn.map(p=>{const ok=acerto(p),it=bp[p];return `<div class="pay">${av(p)}<div><b>${esc(p)}</b><small>${esc(it.slice(0,3).map(l=>l.desc+(l.tipo==='parcelado'?' '+parcTxt(l):'')).join(', '))}${it.length>3?` e mais ${it.length-3}`:''}</small></div><strong>${esc(brl(sum(it)))}</strong>${(()=>{const s=vencStatus(cur,p);return `<span class="status${s==='pago'?' ok':''}" style="${s==='atrasado'?'background:#fdecea;color:#d0473a':''}">${{pago:'Pago',atrasado:'Atrasado',hoje:'Vence hoje',perto:'Vence '+vencDe(cur).txt,futuro:'Vence '+vencDe(cur).txt}[s]}</span>`})()}<button class="${ok?'on':''}" data-ac="${esc(p)}">${ic('check',15)}${ok?'Pago':'Marcar como pago'}</button></div>`}).join(''):'<div class="empty">Ninguém usou seus cartões neste mês.</div>'}
 $('cards').addEventListener('change',e=>{const c=e.target.dataset.fat;if(c==null)return;const fa=JSON.parse(JSON.stringify(META.faturas||{}));fa[cur]={...(fa[cur]||{})};if(e.target.value==='')delete fa[cur][c];else fa[cur][c]=+e.target.value;saveMeta({faturas:fa})});
 $('newCardBtn').onclick=()=>{$('cardForm').hidden=false;$('cardN').focus()};$('cardCancel').onclick=()=>$('cardForm').hidden=true;
 $('cardForm').addEventListener('submit',e=>{e.preventDefault();const n=$('cardN').value.trim();if(!n)return;saveMeta({cartoes:[...new Set([...(META.cartoes||[]),n])]});e.target.reset();$('cardForm').hidden=true;toast(`Cartão ${n} adicionado`)});
