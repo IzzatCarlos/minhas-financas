@@ -45,6 +45,7 @@ Se o `Code.gs` mudar: cole a nova versão, salve, e vá em **Implantar → Geren
 | Arquivo | O que é |
 |---|---|
 | `index.html` | o app inteiro (telas, cálculos, gráficos) |
+| `bi.js`, `bi.css` | a aba **Painel BI** (filtros, indicadores, gráficos e tabelas). Só lê os dados do app, não grava nada |
 | `config.js` | endereço do Apps Script (opcional) |
 | `apps-script/Code.gs` | a API que lê e grava na planilha |
 | `manifest.webmanifest`, `sw.js`, `icon-*.png` | permitem instalar no celular |
